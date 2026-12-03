@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --muted:#6b7385; --line:#e3e6ec;
+            --accent:#2f6fde; --ok:#1f8a4c; --warn:#b26a00; --warnbg:#fff6e5; --err:#c0392b; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#14171d; --card:#1e232b; --ink:#e8ebf1; --muted:#9aa3b5; --line:#2e3440;
+              --accent:#6c9cff; --ok:#4cc584; --warn:#f0b452; --warnbg:#2e2616; --err:#ff7a6b; }
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:16px; background:var(--bg); color:var(--ink);
+           font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+    h1 { font-size:20px; margin:0 0 4px; }
+    .sub { color:var(--muted); margin:0 0 16px; font-size:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+            padding:14px; margin:0 auto 12px; max-width:560px; }
+    .head { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+    .bank { font-weight:600; word-break:break-word; }
+    .amount { font-weight:700; white-space:nowrap; }
+    .amount.refund { color:var(--ok); }
+    .meta { color:var(--muted); font-size:13px; margin:2px 0 10px; }
+    .dup { background:var(--warnbg); border:1px solid var(--warn); border-radius:8px;
+           padding:8px 10px; margin-bottom:10px; font-size:14px; }
+    .dup b { color:var(--warn); }
+    .dup label { display:block; margin-top:6px; }
+    .tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+    .tabs button { flex:1; min-width:70px; padding:9px 6px; border:1px solid var(--line);
+                   border-radius:8px; background:transparent; color:var(--ink); font-size:15px; }
+    .tabs button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+    label.f { display:block; font-size:13px; color:var(--muted); margin:6px 0 3px; }
+    select, input[type=text] { width:100%; padding:9px; border:1px solid var(--line); border-radius:8px;
+                               background:var(--card); color:var(--ink); font-size:16px; }
+    .actions { display:flex; gap:8px; margin-top:12px; }
+    .actions button { flex:1; padding:11px; border-radius:8px; border:0; font-size:16px; font-weight:600; }
+    .approve { background:var(--ok); color:#fff; }
+    .skip { background:transparent; color:var(--ink); border:1px solid var(--line) !important; }
+    button:disabled { opacity:.5; }
+    .result { margin-top:8px; font-size:14px; }
+    .result.ok { color:var(--ok); } .result.err { color:var(--err); }
+    .card.closed { opacity:.6; }
+    .empty { text-align:center; color:var(--muted); margin-top:40px; }
+    .refresh { display:block; width:100%; max-width:560px; margin:0 auto 6px; padding:10px;
+               border:1px solid var(--accent); border-radius:8px; background:transparent;
+               color:var(--accent); font-size:15px; font-weight:600; }
+  </style>
+</head>
+<body data-key="<?= key ?>">
+  <h1>אישור עסקאות</h1>
+  <p class="sub" id="sub">טוען…</p>
+  <button id="importBtn" class="refresh" type="button">🔄 בדוק קבצים חדשים בתיקייה</button>
+  <p class="sub" id="importMsg"></p>
+  <div id="list"></div>
+
+<script>
+  const KEY = document.body.dataset.key;
+  const NEW_CAT = '__new__';
+  const TAB_LABEL = { 'בית': '🏠 בית', 'עופר': '👤 עופר', 'שי': '👤 שי' };
+  let DATA = null;
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (k === 'text') node.textContent = v;
+      else if (k === 'class') node.className = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    });
+    (children || []).forEach(c => c && node.appendChild(c));
+    return node;
+  }
+
+  function fmtDate(iso) { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; }
+  function fmtAmount(n) {
+    const v = Number(n);
+    const text = '₪' + Math.abs(v).toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+    return v < 0 ? '↩︎ זיכוי ' + text : text;
+  }
+
+  function load() {
+    google.script.run
+      .withSuccessHandler(render)
+      .withFailureHandler(err => { document.getElementById('sub').textContent = '❌ ' + err.message; })
+      .getReviewData(KEY);
+  }
+
+  function render(data) {
+    DATA = data;
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+    document.getElementById('sub').textContent =
+      data.items.length ? `${data.items.length} עסקאות מחכות לאישור` : '';
+    if (!data.items.length) {
+      list.appendChild(el('p', { class: 'empty', text: '🎉 אין עסקאות שמחכות לאישור' }));
+      return;
+    }
+    data.items.forEach(item => list.appendChild(card(item)));
+  }
+
+  function card(item) {
+    const s = item.suggestion || {};
+    const state = {
+      tab: data_hasTab(s.tab) ? s.tab : DATA.allowedTabs[0],
+      dupChoice: item.dups.length ? null : 'add'
+    };
+
+    const nameInput = el('input', { type: 'text', value: s.name || item.bank });
+    const monthSel = el('select');
+    const catSel = el('select');
+    const newCatInput = el('input', { type: 'text', placeholder: 'שם הקטגוריה החדשה', style: 'display:none;margin-top:6px' });
+    const result = el('div', { class: 'result' });
+    const approveBtn = el('button', { class: 'approve', text: '✅ אשר', onclick: () => send('add') });
+    const skipBtn = el('button', { class: 'skip', text: 'דלג', onclick: () => send('skip') });
+
+    const tabButtons = DATA.allowedTabs.map(tab => el('button', {
+      type: 'button', text: TAB_LABEL[tab] || tab,
+      onclick: () => { state.tab = tab; refreshTabs(); fillMonths(); }
+    }));
+    function refreshTabs() {
+      tabButtons.forEach((b, i) => b.classList.toggle('on', DATA.allowedTabs[i] === state.tab));
+    }
+
+    function fillMonths() {
+      const months = DATA.tabs[state.tab].months;
+      monthSel.innerHTML = '';
+      months.forEach(m => monthSel.appendChild(el('option', { value: m.key, text: m.label })));
+      const wanted = months.some(m => m.key === item.monthKey) ? item.monthKey : (months.length ? months[months.length - 1].key : '');
+      monthSel.value = wanted;
+      fillCategories();
+    }
+
+    function fillCategories() {
+      const cats = DATA.tabs[state.tab].categories[monthSel.value] || [];
+      catSel.innerHTML = '';
+      const known = s.tab === state.tab && cats.indexOf(s.category) !== -1;
+      // No learned category: make the user pick one, so nothing lands in the first category by accident.
+      if (!known && cats.length) catSel.appendChild(el('option', { value: '', text: 'בחר קטגוריה…' }));
+      cats.forEach(c => catSel.appendChild(el('option', { value: c, text: c })));
+      catSel.appendChild(el('option', { value: NEW_CAT, text: '➕ קטגוריה חדשה…' }));
+      if (known) catSel.value = s.category;
+      else if (!cats.length) catSel.value = NEW_CAT;
+      else catSel.value = '';
+      newCatInput.style.display = catSel.value === NEW_CAT ? 'block' : 'none';
+    }
+    monthSel.addEventListener('change', fillCategories);
+    catSel.addEventListener('change', () => {
+      newCatInput.style.display = catSel.value === NEW_CAT ? 'block' : 'none';
+    });
+
+    let dupBox = null;
+    if (item.dups.length) {
+      const radios = ['add', 'skip'].map(v => el('input', {
+        type: 'radio', name: 'dup-' + item.id, value: v,
+        onchange: () => { state.dupChoice = v; }
+      }));
+      dupBox = el('div', { class: 'dup' }, [
+        el('b', { text: '⚠️ ייתכן שזו כפילות. כבר קיים:' }),
+        ...item.dups.map(d => el('div', { text: `${d.where || (d.tab + ', שורה ' + d.row)}: ${d.date} | ${d.name} | ${fmtAmount(d.amount)}` })),
+        el('label', {}, [radios[0], document.createTextNode(' זו עסקה נפרדת, להוסיף')]),
+        el('label', {}, [radios[1], document.createTextNode(' זו כפילות, לדלג')])
+      ]);
+    }
+
+    const node = el('div', { class: 'card' }, [
+      el('div', { class: 'head' }, [
+        el('span', { class: 'bank', text: item.bank }),
+        el('span', { class: 'amount' + (item.amount < 0 ? ' refund' : ''), text: fmtAmount(item.amount) })
+      ]),
+      el('div', { class: 'meta', text: `${fmtDate(item.date)} · ${item.fileName}` }),
+      item.note ? el('div', { class: item.note.startsWith('⚠️') ? 'dup' : 'meta', text: item.note }) : null,
+      dupBox,
+      el('div', { class: 'tabs' }, tabButtons),
+      el('label', { class: 'f', text: 'חודש' }), monthSel,
+      el('label', { class: 'f', text: 'קטגוריה' }), catSel, newCatInput,
+      el('label', { class: 'f', text: 'שם בגיליון' }), nameInput,
+      el('div', { class: 'actions' }, [approveBtn, skipBtn]),
+      result
+    ]);
+
+    function send(action) {
+      if (action === 'add' && item.dups.length) {
+        if (!state.dupChoice) { showResult('בחר קודם: להוסיף או לדלג', false); return; }
+        if (state.dupChoice === 'skip') action = 'skip';
+      }
+      const isNew = catSel.value === NEW_CAT;
+      const decision = {
+        id: item.id, action: action, tab: state.tab, month: monthSel.value,
+        category: isNew ? newCatInput.value.trim() : catSel.value,
+        newCategory: isNew, name: nameInput.value.trim()
+      };
+      if (action === 'add' && (!decision.category || !decision.name)) { showResult('חסר שם או קטגוריה', false); return; }
+      approveBtn.disabled = skipBtn.disabled = true;
+      showResult('שומר…', true);
+      google.script.run
+        .withSuccessHandler(res => {
+          showResult('✅ ' + res.note, true);
+          node.classList.add('closed');
+          node.querySelectorAll('button, select, input').forEach(x => x.disabled = true);
+        })
+        .withFailureHandler(err => {
+          showResult('❌ ' + err.message, false);
+          approveBtn.disabled = skipBtn.disabled = false;
+        })
+        .processItem(KEY, decision);
+    }
+    function showResult(text, ok) { result.textContent = text; result.className = 'result ' + (ok ? 'ok' : 'err'); }
+
+    refreshTabs();
+    fillMonths();
+    return node;
+  }
+
+  function data_hasTab(tab) { return tab && DATA.allowedTabs.indexOf(tab) !== -1; }
+
+  document.getElementById('importBtn').addEventListener('click', () => {
+    const btn = document.getElementById('importBtn');
+    const msg = document.getElementById('importMsg');
+    btn.disabled = true;
+    msg.textContent = 'בודק את התיקייה…';
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        if (res.busy) { msg.textContent = 'ייבוא אחר רץ כרגע. נסו שוב בעוד דקה.'; return; }
+        msg.textContent = (res.imported ? `יובאו ${res.imported} עסקאות חדשות.` : 'אין קבצים חדשים.') +
+          (res.errors ? ` ${res.errors} קבצים נכשלו (עופר קיבל מייל).` : '');
+        load();
+      })
+      .withFailureHandler(err => { btn.disabled = false; msg.textContent = '❌ ' + err.message; })
+      .importFromPage(KEY);
+  });
+
+  load();
+</script>
+</body>
+</html>

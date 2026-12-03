@@ -1,139 +1,91 @@
 # Financial Tracker 📊
 
-> A shared household budget system. A **Python Telegram bot** imports credit-card transactions into **Google Sheets**, and **Google Apps Script** keeps the spreadsheet organized, numbered and summarized every month.
+> A shared household budget in Google Sheets. Drop the monthly credit-card export into a shared Drive folder, approve each transaction on your phone, and it lands in the right month and category. It runs entirely on **Google Apps Script**: no server, no bot tokens, no local machine.
 
-![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
 ![Google Apps Script](https://img.shields.io/badge/Google%20Apps%20Script-4285F4?logo=google&logoColor=white)
-![Google Sheets API](https://img.shields.io/badge/Google%20Sheets%20API-34A853?logo=googlesheets&logoColor=white)
-![Telegram Bot](https://img.shields.io/badge/Telegram%20Bot-26A5E4?logo=telegram&logoColor=white)
+![Google Sheets](https://img.shields.io/badge/Google%20Sheets-34A853?logo=googlesheets&logoColor=white)
+![Google Drive](https://img.shields.io/badge/Google%20Drive-4285F4?logo=googledrive&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 ---
 
 ## Overview
 
-Tracking a shared budget by hand is slow: every month someone has to copy dozens of credit-card transactions into a spreadsheet, decide whether each one is a **household** or a **personal** expense, give it a clean name, put it in the right category, and keep the monthly totals correct.
+Tracking a shared budget by hand is slow. Every month someone copies dozens of credit-card transactions into a spreadsheet, decides whether each one is a **household** or a **personal** expense, gives it a clean name, puts it in the right category, and keeps the totals correct.
 
-This project automates the whole flow:
+This project automates that work and keeps a human in the loop:
 
-1. You send the monthly **Isracard** Excel export to a private Telegram bot.
-2. For each transaction, the bot asks which sheet it belongs to: 🏠 Home, 👤 Ofer or 👤 Shay.
-3. The bot recognizes merchants it has seen before and suggests their category. It **learns** new merchants from your answers.
-4. Transactions are written into the correct month block in Google Sheets. Duplicates are skipped, and new rows are inserted when a block is full.
-5. Inside the spreadsheet, Apps Script numbers the rows, adds dates, creates the next month from templates, and splits shared home costs between the personal sheets.
+1. **Upload.** Either partner drops the monthly **Isracard** Excel export into a shared Google Drive folder, from a phone or a computer.
+2. **Prepare.** Every hour, or on demand from a menu, Apps Script converts the file, reads the transactions and queues them. It suggests a sheet, a name and a category for merchants it has seen before, and it flags possible duplicates.
+3. **Approve.** An email links to a mobile-friendly approval page. Each transaction gets a card. Pick 🏠 Home / 👤 Ofer / 👤 Shay, confirm the category (or add a new one), and approve or skip. For a possible duplicate, the page shows the existing row and asks what to do.
+4. **Write.** Approved rows go into the correct month and category block. The page fills the first free row, or inserts a new row and keeps merges and totals intact. It also remembers the merchant for next time.
+
+Alongside the import, the existing in-sheet automation numbers rows, adds dates, deploys each new month from templates, and splits shared home costs 50/50 into the personal sheets.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Isracard Excel export] -->|upload| B[Telegram Bot<br/>bot_manager.py]
-    B --> C[BudgetProcessor<br/>processor.py]
-    C <-->|learned mappings| D[(mapping.json)]
-    C --> E[SheetsHandler<br/>sheets_handler.py]
-    E -->|Google Sheets API| F[(Google Sheets<br/>Home / Ofer / Shay)]
-    G[Apps Script<br/>Code.gs] -->|onEdit + monthly automation| F
+    A[Isracard .xlsx] -->|upload| B[(Shared Drive folder)]
+    B -->|hourly trigger / menu| C[Import.gs<br/>convert + parse]
+    C --> D[(System file: תור<br/>pending queue)]
+    C -->|email with link| U[Ofer / Shay]
+    U --> E[Approval page<br/>Review.gs + Review.html]
+    D --> E
+    M[(System file: מיפוי<br/>learned merchants)] <--> E
+    E -->|Layout.gs| F[(Sheets: בית / עופר / שי)]
+    G[Code.gs<br/>numbering, templates, formulas] --> F
 ```
 
-| Layer | Responsibility |
-|-------|----------------|
-| `src/main.py` | Entry point. Receives the file and orchestrates the per-transaction flow |
-| `src/services/bot_manager.py` | Telegram UI: inline keyboards, prompts, authorization |
-| `src/services/processor.py` | Excel parsing, merchant mapping and learning, month resolution |
-| `src/core/sheets_handler.py` | Google Sheets API: read snapshots, find rows, insert, write, detect duplicates |
-| `apps_script/Code.gs` | In-sheet automation: numbering, dates, monthly templates, formulas |
+| File | Responsibility |
+|------|----------------|
+| `apps_script/Import.gs` | Menu, settings, hourly trigger. Converts xlsx → Sheet via the Drive API, parses Isracard sections, queues rows, sends emails |
+| `apps_script/Review.gs` | Web app: personal links, per-user visibility and permissions, processes each approve/skip |
+| `apps_script/Review.html` | The approval page (RTL, mobile-first, light/dark) |
+| `apps_script/Layout.gs` | Reads month and category blocks from merged cells, finds duplicates, writes rows, adds categories, learns merchants |
+| `apps_script/Code.gs` | In-sheet automation: auto-numbering, auto-date, monthly templates, formula injection |
 
 ## Features
 
-### Telegram bot (Python)
-- **In-memory file processing:** the Excel file is read straight from Telegram into a `BytesIO` stream and never saved to disk.
-- **Interactive classification:** inline buttons choose the target sheet and category for each transaction.
-- **Self-learning merchant mapping:** new merchants get a display name and category once, and they are recognized automatically after that.
-- **Duplicate detection:** a transaction is skipped if a matching description with a close amount already exists in that month.
-- **Smart row placement:** finds the next free row inside the month block and inserts a new row when the block is full.
-- **Access control:** only whitelisted Telegram user IDs can use the bot.
+- **Zero infrastructure.** Everything runs inside the spreadsheet's Apps Script project, on Google's servers.
+- **Robust parsing.** The parser finds every `תאריך רכישה` header row, so both the local and the abroad sections of the export are read. It accepts real dates or `dd.mm.yy` text, ignores zero amounts, and moves broken files to an `שגיאה` folder with an email alert.
+- **Human-in-the-loop.** Nothing is written until someone approves it. Duplicates are never skipped silently.
+- **Learns merchants.** The page remembers each bank name with its sheet, display name and recent categories, and pre-fills them next time.
+- **Layout-aware writes.** Categories are detected from merged column-A blocks. A full block grows by one row without breaking merges or `SUM` ranges. A new category is added just above the month's summary row, and the totals are rebuilt.
+- **Two users, two views.** The admin sees every pending transaction. The second user sees only the files she uploaded and can assign them only to Home or to her own sheet.
+- **No secrets in code.** Folder ID, emails, page URL and access keys live in Script Properties.
+- **Runs as the owner.** The trigger and the web app (*Execute as: Me*) both run as the owner. The second user only needs upload access to the shared folder. The queue and the mapping live in a separate system file in the owner's Drive, outside the shared folder.
 
-### Spreadsheet automation (Apps Script)
-- **Auto-numbering:** sequential IDs per category, merged cells included.
-- **Auto-date:** adds the current date when an amount is entered.
-- **Monthly templates:** one run creates the new month for the Home, Ofer and Shay sheets and hides older months.
-- **Formula injection:** builds the monthly totals and links fixed home expenses (rent, electricity, water, gas, property tax) to each personal sheet at a 50/50 split.
-- **Clean deletes:** clearing a row resets its number and date and protects the category labels.
+## Setup
 
-## Tech stack
+### 1. Spreadsheet
+The spreadsheet has the tabs `בית`, `עופר`, `שי` and their templates `שבלונה בית/עופר/שי`. Each month starts with a header such as `נובמבר 2026` in column A. Each category is a block whose name sits in a merged column-A cell. Give every block a name.
 
-- **Python 3.14:** pandas, openpyxl, pyTelegramBotAPI, google-api-python-client, google-auth, python-dotenv
-- **Google Apps Script** (JavaScript, V8 runtime)
-- **Google Sheets API v4** with a service account
+### 2. Apps Script
+1. In the sheet, open **Extensions → Apps Script** and add the files from `apps_script/`. Use the same names: `Code`, `Layout`, `Import`, `Review` (script) and `Review` (HTML).
+2. Under **Services ➕**, add **Drive API** (v3).
+3. Select **Deploy → New deployment → Web app**. Set *Execute as*: **Me**, and *Who has access*: **Anyone with a Google account**. Copy the web app URL.
+4. Reload the sheet. In the new **💳 ייבוא ישראכרט** menu, run **הגדרות ייבוא**. Enter the Drive folder link, both email addresses and the web app URL. This creates the `עובד`/`שגיאה` subfolders, the system file `מעקב כלכלי – מערכת` (queue + mapping, in your Drive root), the access keys and the hourly trigger.
+5. **קישורים לדף האישורים** shows each person's personal link. Keep the links private: the key in the link is the login.
 
-## Project structure
-
-```
-Financial-Tracker/
-├── apps_script/
-│   └── Code.gs                 # Google Apps Script bound to the spreadsheet
-├── config/
-│   └── mapping.example.json    # Example of the learned merchant mapping
-├── imports/                    # Local Excel exports (git-ignored)
-├── logs/                       # Runtime logs (git-ignored)
-├── src/
-│   ├── config.py               # Paths, env vars, users, sheet constants
-│   ├── main.py                 # Bot entry point and integration flow
-│   ├── test_system.py          # Manual end-to-end check of the bot buttons
-│   ├── core/
-│   │   └── sheets_handler.py
-│   ├── services/
-│   │   ├── bot_manager.py
-│   │   └── processor.py
-│   └── utils/
-│       └── constants.py
-├── .env.example
-├── requirements.txt
-└── LICENSE
-```
-
-## Getting started
-
-### Prerequisites
-- Python 3.14
-- A Google Cloud project with the **Google Sheets API** enabled and a **service account** key (JSON)
-- A Telegram bot token from [@BotFather](https://t.me/BotFather)
-- A Google Sheet with the tabs `בית`, `עופר`, `שי` and their templates (`שבלונה בית`, `שבלונה עופר`, `שבלונה שי`)
-
-### 1. Install
-
-```bash
-git clone https://github.com/OferShulami/Financial-Tracker.git
-cd Financial-Tracker
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 2. Configure
-1. Save the service-account key as `config/service_account.json`, then share the spreadsheet with the service account's email address.
-2. Copy `.env.example` to `src/.env` and fill in your spreadsheet ID, bot token and Telegram user IDs.
-3. Optional: copy `config/mapping.example.json` to `config/mapping.json`. If the file is missing, the bot starts with an empty mapping.
-
-### 3. Install the Apps Script
-1. In the Google Sheet, open **Extensions → Apps Script**.
-2. Paste the contents of `apps_script/Code.gs` and save.
-3. `onEdit` runs automatically as a simple trigger.
-4. Run `runMonthlyAutomation` manually, from a button, or with a monthly time-driven trigger.
+### 3. Optional: import an existing merchant mapping
+If you used the earlier bot, `scripts/migrate_mapping.py` copies `config/mapping.json` into the system file's `מיפוי` tab (format: `config/mapping.example.json`). First share the system file with your service account, then run `python scripts/migrate_mapping.py "<system file link>"`.
 
 ## Usage
+Drop the Excel export into the shared folder. Within an hour you get an email; open the link and approve. To import right away, tap **🔄 בדוק קבצים חדשים** on the page. The sheet menu's **ייבא עכשיו** runs as whoever clicks it, so only the owner should use it.
+
+## Tests
+The `tests/` folder runs the real `.gs` files in Node against small fakes of the Google services, with made-up data. The fake sheet keeps merged cells and `SUM` ranges in step with row inserts, the way Google Sheets does. The tests cover parsing, who sees what, suggestions, duplicates, row writing, totals and permissions.
 
 ```bash
-python src/main.py
+TZ=Asia/Jerusalem node --test tests/
 ```
 
-Send your Isracard `.xlsx` export to the bot in Telegram and answer its prompts for each transaction.
+- `node tests/preview.js <folder>` builds a clickable preview of the approval page with fake data.
+- `python scripts/check_export.py <export.xlsx>` runs the parser on a real export on your own machine. It prints counts and totals only, with no merchant names unless you pass `--show`.
 
-## Roadmap
-- [ ] Automated unit tests (pytest) for parsing and row-placement logic
-- [ ] Support for more card issuers and bank formats
-- [ ] Replace debug `print` calls with structured logging
-- [ ] Containerized deployment (Docker) for always-on hosting
+## Project history
+Version 1 was a Python Telegram bot. It needed a running computer and a bot token, and only one person could use it. Version 2 moved everything into Apps Script so both partners can use it from their phones.
 
 ## License
-
 Released under the [MIT License](LICENSE).

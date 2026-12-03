@@ -1,6 +1,4 @@
-pandas>=2.2
-openpyxl>=3.1
-python-dotenv>=1.0
-pyTelegramBotAPI>=4.20
-google-api-python-client>=2.100
-google-auth>=2.20
+# Only for the optional local scripts in scripts/ (the system itself runs in Google Apps Script).
+openpyxl>=3.1.5                   # check_export.py, anonymize_export.py
+google-api-python-client>=2.202.0  # migrate_mapping.py
+google-auth>=2.62.2                # migrate_mapping.py

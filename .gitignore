@@ -12,6 +12,8 @@ config/mapping.json
 # Bank / credit-card exports
 imports/*
 !imports/.gitkeep
+# Anonymized copies of exports (scripts/anonymize_export.py): still real dates, keep them local
+samples/
 
 # --- Python ---
 __pycache__/
