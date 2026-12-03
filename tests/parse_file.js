@@ -1,10 +1,43 @@
 /**
  * Runs the real parseIsracard_ (apps_script/Import.gs) on cell values sent as JSON on stdin.
- * Called by scripts/check_export.py; not meant to be run by hand.
+ * Called by the scripts in scripts/ (check_export.py, reconcile_exports.py, parse_report.py);
+ * not meant to be run by hand.
  * Input: { sheets: [{ name, rows }] }, where a date cell is { "$date": "yyyy-mm-dd" }.
- * Output: a summary without merchant names, unless SHOW_ROWS=1.
+ * Output, default: a summary without merchant names, unless SHOW_ROWS=1.
+ * Output, with --json: { rows, lines } as JSON, where
+ *   rows  = what parseIsracard_ returns for the whole file (exactly what would be queued);
+ *   lines = every row under a header row, each run through parseIsracard_ on its own
+ *           (a file with just that header and that row), so a report can show, row by row,
+ *           what the real parser made of it: { sheet, row, header, cells, parsed }.
  */
 const { createEnv } = require('./harness');
+
+const HEADER_MARK = 'תאריך רכישה';
+
+function parse(content) {
+  const env = createEnv();
+  const folder = env.addFolder('local');
+  const file = env.addFile(folder, 'export.xlsx', 'me@example.com', content);
+  return env.call('parseIsracard_(f)', { f: file });
+}
+
+const text = c => String(c === null || c === undefined ? '' : c).trim();
+const isHeader = row => row.map(text).includes(HEADER_MARK);
+
+/** Each row under a header, parsed alone with that header. */
+function lineByLine(content) {
+  const lines = [];
+  content.sheets.forEach(sheet => {
+    let header = null;
+    sheet.rows.forEach((row, i) => {
+      if (isHeader(row)) { header = { row: i + 1, cells: row }; return; }
+      if (!header || row.every(c => text(c) === '')) return;
+      const one = parse({ sheets: [{ name: sheet.name, rows: [header.cells, row] }] });
+      lines.push({ sheet: sheet.name, row: i + 1, header: header.row, cells: row, parsed: one[0] || null });
+    });
+  });
+  return lines;
+}
 
 let input = '';
 process.stdin.on('data', d => { input += d; });
@@ -16,19 +49,21 @@ process.stdin.on('end', () => {
     }
     return v;
   });
-  const env = createEnv();
-  const folder = env.addFolder('local');
-  const file = env.addFile(folder, 'export.xlsx', 'me@example.com', content);
-  const rows = env.call('parseIsracard_(f)', { f: file });
+  const rows = parse(content);
+
+  if (process.argv.includes('--json')) {
+    process.stdout.write(JSON.stringify({ rows, lines: lineByLine(content) }));
+    return;
+  }
 
   // Rows the parser dropped although they sit under a header and have a merchant name.
   const dropped = [];
   content.sheets.forEach(sheet => {
     let cols = null;
     sheet.rows.forEach((row, i) => {
-      const cells = row.map(c => String(c === null ? '' : c).trim());
-      if (cells.includes('תאריך רכישה')) {
-        cols = { date: cells.indexOf('תאריך רכישה'), bank: cells.indexOf('שם בית עסק'), amount: cells.indexOf('סכום חיוב') };
+      const cells = row.map(text);
+      if (cells.includes(HEADER_MARK)) {
+        cols = { date: cells.indexOf(HEADER_MARK), bank: cells.indexOf('שם בית עסק'), amount: cells.indexOf('סכום חיוב') };
         if (cols.bank === -1 || cols.amount === -1) { dropped.push({ sheet: sheet.name, row: i + 1, why: 'header without שם בית עסק / סכום חיוב' }); cols = null; }
         return;
       }

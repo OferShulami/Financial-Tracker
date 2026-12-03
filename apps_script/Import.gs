@@ -131,8 +131,10 @@ function runImport_(sendEmails) {
         const now = new Date();
         const out = rows.map(r => {
           const fx = toShekels_(r.amount, r.currency);
+          const badDate = r.badDate ? `⚠️ תאריך לא תקין בקובץ (${r.badDate}): בחר חודש, ייכתב ה-1 בחודש` : '';
+          const note = [badDate, fx.note].filter(String).join(' · ');
           return [Utilities.getUuid().slice(0, 8), file.getId(), file.getName(), uploader,
-            r.date, r.bank, fx.amount, 'pending', fx.note, now];
+            r.date, r.bank, fx.amount, 'pending', note, now];
         });
         const start = queue.getLastRow() + 1;
         queue.getRange(start, 5, out.length, 1).setNumberFormat('@'); // keep dates as text
@@ -164,7 +166,9 @@ function uploaderOf_(file) {
 /**
  * Converts the Excel file to a temporary Google Sheet and reads the transactions.
  * Finds every header row with 'תאריך רכישה' (Isracard has separate local/abroad sections).
- * Returns [{ date: 'yyyy-MM-dd', bank, amount }]. Amount is the charged amount; refunds are negative.
+ * Returns [{ date: 'yyyy-MM-dd', bank, amount, currency }]. Amount is the charged amount; refunds are negative.
+ * A row whose date cell looks like a date but is impossible (e.g. 31.02.26) is kept with date ''
+ * and badDate = the cell text, so the approval page can ask instead of dropping the charge.
  */
 function parseIsracard_(file) {
   const temp = Drive.Files.create(
@@ -187,12 +191,16 @@ function parseIsracard_(file) {
         }
         if (!cols) return;
         const date = parseDate_(row[cols.date]);
+        const rawDate = String(row[cols.date]).trim();
+        const badDate = !date && DATE_TEXT_RE.test(rawDate);
         // Refunds (זיכוי) stay negative, so they lower the month's total.
         const amount = Number(String(row[cols.amount]).replace(/[₪,\s]/g, ''));
         const bank = String(row[cols.bank]).trim();
-        if (date && bank && amount && !isNaN(amount)) {
-          result.push({ date: Utilities.formatDate(date, tz, 'yyyy-MM-dd'), bank: bank, amount: amount,
-            currency: currencyCode_(cols.currency === -1 ? '' : row[cols.currency]) });
+        if ((date || badDate) && bank && amount && !isNaN(amount)) {
+          const item = { date: date ? Utilities.formatDate(date, tz, 'yyyy-MM-dd') : '', bank: bank, amount: amount,
+            currency: currencyCode_(cols.currency === -1 ? '' : row[cols.currency]) };
+          if (badDate) item.badDate = rawDate;
+          result.push(item);
         }
       });
     });
@@ -251,14 +259,18 @@ function fxRate_(currency) {
   return rate;
 }
 
-/** Accepts a Date, "dd.mm.yy", "dd/mm/yyyy" and similar. */
+const DATE_TEXT_RE = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/;
+
+/** Accepts a Date, "dd.mm.yy", "dd/mm/yyyy" and similar. Impossible dates (31.02.26) give null. */
 function parseDate_(value) {
-  if (value instanceof Date && !isNaN(value)) return value;
-  const m = String(value).trim().match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
+  if (value instanceof Date) return isNaN(value) ? null : value;
+  const m = String(value).trim().match(DATE_TEXT_RE);
   if (!m) return null;
   let year = Number(m[3]);
   if (year < 100) year += 2000;
-  return new Date(year, Number(m[2]) - 1, Number(m[1]));
+  const d = new Date(year, Number(m[2]) - 1, Number(m[1]));
+  // new Date() rolls 31.02 over to 03.03; refuse it instead.
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 ? d : null;
 }
 
 function notify_(counts, errors) {

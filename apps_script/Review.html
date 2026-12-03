@@ -72,7 +72,7 @@
     return node;
   }
 
-  function fmtDate(iso) { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; }
+  function fmtDate(iso) { if (!iso) return 'תאריך לא תקין'; const [y, m, d] = iso.split('-'); return `${d}/${m}/${y.slice(2)}`; }
   function fmtAmount(n) {
     const v = Number(n);
     const text = '₪' + Math.abs(v).toLocaleString('he-IL', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });

@@ -69,7 +69,7 @@ function getReviewData(key) {
     .filter(it => it.status === 'pending' && visibleTo_(user, it))
     .map(it => {
       const suggestion = suggestFor_(mapping, it.bank, allowed);
-      const monthKey = monthKeyOf_(it.date);
+      const monthKey = it.date ? monthKeyOf_(it.date) : '';
       const names = [it.bank, suggestion && suggestion.name];
       let dups = [];
       allowed.forEach(tab => { dups = dups.concat(findDuplicates_(tab, layouts[tab], monthKey, names, it.amount)); });
@@ -125,7 +125,8 @@ function processItem(key, decision) {
     if (!name || !category) throw new Error('חסר שם או קטגוריה');
 
     const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tab);
-    const parts = item.date.split('-').map(Number);
+    // A row with an impossible date in the bank file (date '') goes on the 1st of the chosen month.
+    const parts = (item.date || `${decision.month}-01`).split('-').map(Number);
     const date = new Date(parts[0], parts[1] - 1, parts[2]);
     const row = writeTransaction_(sheet, tab, String(decision.month), category, !!decision.newCategory,
       name, date, item.amount);

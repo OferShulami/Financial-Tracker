@@ -1,7 +1,6 @@
 # --- Secrets & credentials ---
 .env
 *.env
-!.env.example
 config/service_account.json
 secrets/
 
@@ -10,8 +9,7 @@ secrets/
 # See config/mapping.example.json for the format.
 config/mapping.json
 # Bank / credit-card exports
-imports/*
-!imports/.gitkeep
+imports/
 # Anonymized copies of exports (scripts/anonymize_export.py): still real dates, keep them local
 samples/
 
@@ -31,7 +29,9 @@ venv/
 Thumbs.db
 
 # --- Logs & temp ---
-logs/*
-!logs/.gitkeep
 *.log
 temp/
+# JSON copies of samples/ for the Node tests (scripts/samples_to_json.py)
+tests/data/
+# Local parse reports with real bank data (scripts/parse_report.py)
+reports/

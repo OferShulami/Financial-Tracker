@@ -84,6 +84,14 @@ TZ=Asia/Jerusalem node --test tests/
 - `node tests/preview.js <folder>` builds a clickable preview of the approval page with fake data.
 - `python scripts/check_export.py <export.xlsx>` runs the parser on a real export on your own machine. It prints counts and totals only, with no merchant names unless you pass `--show`.
 
+### Checking the parser against real exports (local only, nothing is uploaded)
+Each Isracard export carries its own totals, so the parser can be checked against the bank itself:
+- `python scripts/reconcile_exports.py imports/*.xlsx` compares the sum of the rows the parser read with each section's `סה"כ` row and with the card total. It prints only OK or the difference.
+- `python scripts/parse_report.py imports/*.xlsx` writes `reports/parse-report.xlsx`: every row of each export next to what the parser read from it. Rows it read differently are red, and skipped rows are grey with the reason. It holds real data, so keep it local.
+- `python scripts/anonymize_export.py imports/*.xlsx` makes anonymized copies in `samples/`. Then `python scripts/samples_to_json.py` turns them into `tests/data/`, and `tests/samples.test.js` checks the parser on them against a second, independent reader. Without `tests/data/`, those tests are skipped.
+
+`imports/`, `samples/`, `tests/data/` and `reports/` are git-ignored.
+
 ## Project history
 Version 1 was a Python Telegram bot. It needed a running computer and a bot token, and only one person could use it. Version 2 moved everything into Apps Script so both partners can use it from their phones.
 

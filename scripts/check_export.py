@@ -11,22 +11,13 @@ Usage, from the project root:
 Note: Google converts the file in the real system, so cell types may differ slightly.
 Only .xlsx is supported here (openpyxl cannot read old .xls files).
 """
-import datetime as dt
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from openpyxl import load_workbook
-
-ROOT = Path(__file__).resolve().parent.parent
-
-
-def cell(value):
-    if isinstance(value, (dt.datetime, dt.date)):
-        return {"$date": value.strftime("%Y-%m-%d")}
-    return "" if value is None else value
+from export_reader import ROOT, read_xlsx
 
 
 def main():
@@ -37,11 +28,7 @@ def main():
     if path.suffix.lower() != ".xlsx":
         sys.exit("Only .xlsx files can be checked locally. In Excel: Save As → .xlsx, then try again.")
 
-    book = load_workbook(path, read_only=True, data_only=True)
-    content = {"sheets": [
-        {"name": ws.title, "rows": [[cell(v) for v in row] for row in ws.iter_rows(values_only=True)]}
-        for ws in book.worksheets
-    ]}
+    content = read_xlsx(path)
     env = dict(os.environ, TZ="Asia/Jerusalem", SHOW_ROWS="1" if "--show" in sys.argv else "0")
     result = subprocess.run(["node", str(ROOT / "tests" / "parse_file.js")],
                             input=json.dumps(content, ensure_ascii=False), text=True, env=env)

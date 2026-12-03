@@ -1,4 +1,4 @@
 # Only for the optional local scripts in scripts/ (the system itself runs in Google Apps Script).
-openpyxl>=3.1.5                   # check_export.py, anonymize_export.py
+openpyxl>=3.1.5                   # export checks: reconcile_exports.py, parse_report.py, check_export.py, anonymize_export.py
 google-api-python-client>=2.202.0  # migrate_mapping.py
 google-auth>=2.62.2                # migrate_mapping.py

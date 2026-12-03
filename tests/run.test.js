@@ -268,6 +268,23 @@ test('currency: no rate from Google Finance keeps dollars and warns on the page'
   } finally { FX.USD = saved; }
 });
 
+test('bad date: the charge reaches the page with a warning and is written on the 1st of the chosen month', () => {
+  const env = world();
+  const content = isracardExport();
+  content.sheets[0].rows.find(r => r[1] === 'פז תחנת דלק')[0] = '31.02.26';
+  env.addFile(env.folder, 'bad-date.xlsx', OFER, content);
+  env.call('runImport_(false)');
+  const item = env.call("getReviewData('k-ofer')").items.find(i => i.bank === 'פז תחנת דלק');
+  assert.equal(item.date, '');
+  assert.equal(item.monthKey, '', 'no month guessed; the page falls back to the latest month');
+  assert.match(item.note, /^⚠️ תאריך לא תקין בקובץ \(31\.02\.26\)/);
+  approve(env, 'k-ofer', 'פז תחנת דלק', { tab: 'שי', month: '2026-11', category: 'דלק', name: 'פז' });
+  const written = sheetRows(env, 'שי').find(r => r[3] === 'פז');
+  assert.equal(ymd(written[2]), '2026-11-01');
+});
+
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 test('currency: the conversion note stays in the queue after approval', () => {
   const env = importedWorld();
   approve(env, 'k-ofer', 'GITHUB', { tab: 'עופר', month: '2026-11', category: 'חובה', name: 'GitHub' });
