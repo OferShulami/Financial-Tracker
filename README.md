@@ -63,10 +63,12 @@ The spreadsheet has the tabs `בית`, `עופר`, `שי` and their templates `�
 
 ### 2. Apps Script
 1. In the sheet, open **Extensions → Apps Script** and add the files from `apps_script/`. Use the same names: `Code`, `Layout`, `Import`, `Review` (script) and `Review` (HTML).
-2. Under **Services ➕**, add **Drive API** (v3).
+2. Turn on **Project Settings → Show "appsscript.json" manifest file in editor**, and paste `apps_script/appsscript.json` into it. This adds the **Drive API** (v3) service, the time zone and the web app settings.
 3. Select **Deploy → New deployment → Web app**. Set *Execute as*: **Me**, and *Who has access*: **Anyone with a Google account**. Copy the web app URL.
 4. Reload the sheet. In the new **💳 ייבוא ישראכרט** menu, run **הגדרות ייבוא**. Enter the Drive folder link, both email addresses and the web app URL. This creates the `עובד`/`שגיאה` subfolders, the system file `מעקב כלכלי – מערכת` (queue + mapping, in your Drive root), the access keys and the hourly trigger.
 5. **קישורים לדף האישורים** shows each person's personal link. Keep the links private: the key in the link is the login.
+
+For the full go-live order (test on a copy first, then the checks), see [docs/SETUP.md](docs/SETUP.md).
 
 ### 3. Optional: import an existing merchant mapping
 If you used the earlier bot, `scripts/migrate_mapping.py` copies `config/mapping.json` into the system file's `מיפוי` tab (format: `config/mapping.example.json`). First share the system file with your service account, then run `python scripts/migrate_mapping.py "<system file link>"`.
