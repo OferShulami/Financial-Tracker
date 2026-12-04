@@ -12,7 +12,7 @@ Rule: **test everything on a copy of the spreadsheet first.** Touch the real she
 - [ ] Create a test folder in Drive. Don't share it yet.
 - [ ] In the copy, open **Extensions → Apps Script**:
   - [ ] **Project Settings ⚙️ → Show "appsscript.json" manifest file in editor**, then replace its content with `apps_script/appsscript.json`. This sets the time zone, V8, the Drive API v3 service and the web app settings.
-  - [ ] Add the files `Layout`, `Import`, `Review` (script) and `Review` (HTML). Paste them from `apps_script/`. `Code` is already there.
+  - [ ] Add the files `Layout`, `Import`, `Review` (script) and `ReviewPage` (HTML). Paste them from `apps_script/`. `Code` is already there.
   - [ ] Save, then check that **Services** shows `Drive` (v3).
 - [ ] **Deploy → New deployment → Web app**. *Execute as*: Me. *Who has access*: Anyone with a Google account. Approve the Google permission screen yourself. Copy the URL.
 - [ ] Reload the copy. Run **💳 ייבוא ישראכרט → הגדרות ייבוא** and enter the test folder link, both emails and the web app URL.

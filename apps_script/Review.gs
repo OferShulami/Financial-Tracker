@@ -6,7 +6,7 @@
  */
 
 function doGet(e) {
-  const template = HtmlService.createTemplateFromFile('Review');
+  const template = HtmlService.createTemplateFromFile('ReviewPage');
   template.key = (e && e.parameter && e.parameter.k) || '';
   return template.evaluate()
     .setTitle('אישור עסקאות')

@@ -20,7 +20,7 @@ env.addFile(folder, 'ofer-nov.xlsx', 'ofer@example.com', isracardExport());
 env.addFile(folder, 'shay-nov.xlsx', 'shay@example.com', isracardExport());
 env.call('runImport_(false)');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'Review.html'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'apps_script', 'ReviewPage.html'), 'utf8');
 ['ofer', 'shay'].forEach(user => {
   const key = `k-${user}`;
   const data = env.call(`getReviewData('${key}')`);

@@ -30,7 +30,7 @@ flowchart LR
     B -->|hourly trigger / menu| C[Import.gs<br/>convert + parse]
     C --> D[(System file: תור<br/>pending queue)]
     C -->|email with link| U[Ofer / Shay]
-    U --> E[Approval page<br/>Review.gs + Review.html]
+    U --> E[Approval page<br/>Review.gs + ReviewPage.html]
     D --> E
     M[(System file: מיפוי<br/>learned merchants)] <--> E
     E -->|Layout.gs| F[(Sheets: בית / עופר / שי)]
@@ -41,7 +41,7 @@ flowchart LR
 |------|----------------|
 | `apps_script/Import.gs` | Menu, settings, hourly trigger. Converts xlsx → Sheet via the Drive API, parses Isracard sections, queues rows, sends emails |
 | `apps_script/Review.gs` | Web app: personal links, per-user visibility and permissions, processes each approve/skip |
-| `apps_script/Review.html` | The approval page (RTL, mobile-first, light/dark) |
+| `apps_script/ReviewPage.html` | The approval page (RTL, mobile-first, light/dark) |
 | `apps_script/Layout.gs` | Reads month and category blocks from merged cells, finds duplicates, writes rows, adds categories, learns merchants |
 | `apps_script/Code.gs` | In-sheet automation: auto-numbering, auto-date, monthly templates, formula injection |
 
@@ -62,7 +62,7 @@ flowchart LR
 The spreadsheet has the tabs `בית`, `עופר`, `שי` and their templates `שבלונה בית/עופר/שי`. Each month starts with a header such as `נובמבר 2026` in column A. Each category is a block whose name sits in a merged column-A cell. Give every block a name.
 
 ### 2. Apps Script
-1. In the sheet, open **Extensions → Apps Script** and add the files from `apps_script/`. Use the same names: `Code`, `Layout`, `Import`, `Review` (script) and `Review` (HTML).
+1. In the sheet, open **Extensions → Apps Script** and add the files from `apps_script/`. Use the same names: `Code`, `Layout`, `Import`, `Review` (script) and `ReviewPage` (HTML). Apps Script does not allow two files with the same name, even of different types.
 2. Turn on **Project Settings → Show "appsscript.json" manifest file in editor**, and paste `apps_script/appsscript.json` into it. This adds the **Drive API** (v3) service, the time zone and the web app settings.
 3. Select **Deploy → New deployment → Web app**. Set *Execute as*: **Me**, and *Who has access*: **Anyone with a Google account**. Copy the web app URL.
 4. Reload the sheet. In the new **💳 ייבוא ישראכרט** menu, run **הגדרות ייבוא**. Enter the Drive folder link, both email addresses and the web app URL. This creates the `עובד`/`שגיאה` subfolders, the system file `מעקב כלכלי – מערכת` (queue + mapping, in your Drive root), the access keys and the hourly trigger.
